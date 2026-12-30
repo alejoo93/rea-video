@@ -53,6 +53,13 @@ rea-video summary out/ref/breakdown.json
 
 ### 看图 / 看视频复核并入（能看的 agent 必做，开了 VLM 也要做）
 
+- **【RETOQUE DEL USUARIO, 2026-12-18. PREVALECE sobre lo que diga esta skill de quién mira las imágenes】 La revisión de imágenes de Claude se hace por defecto con Sonnet 5.5 y esfuerzo Extra (`xhigh`)**, no con el modelo de la sesión:
+  1. Se lanza **un solo agente** con la herramienta Agent: `subagent_type: "general-purpose"`, `model: "sonnet"`, `effort: "xhigh"`. Si la sesión ya está en Sonnet 5.5 con esfuerzo Extra, no hace falta agente.
+  2. **Antes de lanzarlo, pide su confirmación en una línea** («Reviso las imágenes con 1 agente Sonnet 5.5, esfuerzo Extra, gasto aproximado X. ¿Sí?») y espera. Lo exige la regla de los agentes de su CLAUDE.md: lo escrito aquí es la propuesta por defecto, no el permiso. Pregúntalo al principio, junto con el permiso para analizar, para no parar a mitad. Si en ese mismo encargo ya ha confirmado modelo y esfuerzo, no se repite la pregunta.
+  3. Si pide otro modelo u otro esfuerzo, vale solo para ese análisis.
+  4. **Qué hace el agente:** solo esta sección. La sesión principal lanza antes `rea-video review` y le pasa la ruta absoluta de la carpeta de salida. El agente lee `references/taxonomy.md`, `references/review.md` y `review_tasks.json`, mira con Read las imágenes de todos los planos (y saca más capturas con `rea-video tiles` si hay dudas) y rellena `review_answers.json` en inglés, con criterio propio y sin copiar a Gemini. No lanza más agentes, no llama a Gemini y no toca otros archivos, salvo las capturas extra. Devuelve los planos revisados, los cambios respecto a la herramienta y las dudas.
+  5. **Qué hace la sesión principal:** comprueba que `review_answers.json` es válido y tiene todos los planos, ejecuta `rea-video apply-review out/ref --lang en --by "Claude Sonnet 5.5"`, y hace el resumen, la traducción y la respuesta. No vuelve a mirar todas las imágenes: solo las de los planos dudosos.
+
 **没看过画面，不回答"是实拍还是 AI"。**帧率、噪声、设备信息都能被插帧、转码、手机导出改掉，没有 VLM 也没有 agent 看过图时，工具一律标"实拍还是 AI 待看图确认"。至少要做的是每镜的 `label_probs` 和 `evidence`（找形变、物体前后不一致、物理错误这类破绽）；叙事、角色、表演、打光这些按用户要的再填。看不了图又没开 VLM 时，跟用户说清楚判断不了、怎么补上（见 `references/review.md`），不要替工具选边。
 
 ```bash
@@ -114,6 +121,15 @@ rea-video summary out/ref/breakdown.json      # 用并入后的结果写回复
 - 工具支持 `--lang zh` 和 `--lang en`：`decompose` 时就传对，报告文件（`report.html` / `report.md`）、`summary` 输出、VLM 的画面描述和提示词都会是该语言；忘了传可以在 `apply-review out/ref --lang en` 时补上（会重新生成结论和报告文字；VLM 已写好的描述和提示词保持原语言）。看图复核时，`review_answers.json` 里的 evidence / description / prompt 也用这个语言写。
 - 用户用日语、韩语等工具不支持的语言提问时，跑 `--lang en`，回复用用户的语言写；用户要该语言的报告文件时，把 `report.md` 翻译成 `report_<语言>.md` 放在同一目录，并说明 `report.html` 是英文的。
 - 用户设了长期偏好（「以后都出英文报告」）就 `rea-video prefs lang en` 记下来。
+- **【RETOQUE DEL USUARIO, 2026-12-18. PREVALECE sobre las tres reglas de idioma anteriores. Original en GitHub: JuneYaooo/rea-video】 Español: siempre, sin esperar a que lo pida.** El programa solo genera informes en `zh` y `en`; para el español se hace así:
+  1. Pasa SIEMPRE `--lang en` en `decompose` y en `apply-review`. Lo que escribas en `review_answers.json` (evidence, description, prompt, narrative…) va en inglés, que es el idioma del informe; se traduce al final.
+  2. Cuando el desglose esté terminado (después de `apply-review` y `rea-video summary`), **traduce SIEMPRE `report.md` entero al español** y guárdalo como `report_es.md` en la misma carpeta de salida (`out/<nombre>/`), sin que el usuario lo pida. Reglas de la traducción: conserva la estructura, el orden, las tablas y las cifras; traduce también los títulos, los encabezados y las cabeceras de las tablas; no traduzcas nombres de archivo, rutas, comandos, identificadores (`shot_012`, códigos de categoría) ni nombres de modelos o herramientas; las frases que se dicen en el vídeo (transcripción y texto en pantalla) se dejan en su idioma original y, si no está en español, añade debajo su traducción al español; los prompts para modelos de vídeo o imagen se dejan en inglés.
+  3. Responde SIEMPRE en español, siguiendo `references/output-template.md`, y da la ruta de `report_es.md` como informe principal. Avisa en una línea de que `report.html` y `report.pdf` (si los pide) salen en inglés, porque el programa no tiene español.
+  4. Si traducir el informe entero fuera demasiado largo, traduce como mínimo el resumen, el análisis plano a plano, el plan de réplica y las incertidumbres, y di qué secciones quedaron sin traducir.
+- **【RETOQUE DEL USUARIO, 2026-12-18. PREVALECE sobre lo que diga esta skill de cuándo usar el VLM】 Gemini (VLM): SIEMPRE activado por defecto**, sin preguntarle. Usa `--vlm` en `decompose` (también está puesto en `rea-video prefs vlm on`). Solo si él dice que en ese caso no se use Gemini, pasa `--no-vlm` en ese análisis y no cambies el ajuste: el siguiente vuelve a llevar Gemini. La revisión de fotogramas por Claude se hace en los dos casos.
+- **【RETOQUE DEL USUARIO, 2026-12-18】 Modelo de Gemini: siempre `gemini-3.1-flash-lite`**, salvo que él pida otro. El programa usa otro por defecto, así que fija la variable `REA_GEMINI_MODEL` en la misma orden, en CUALQUIER comando de `rea-video` que pueda llamar a Gemini (`decompose --vlm`, `survey`, `moments`, `plan --rewrite-prompts`…):
+  - Bash: `REA_GEMINI_MODEL=gemini-3.1-flash-lite rea-video decompose … --vlm --lang en`
+  - PowerShell: `$env:REA_GEMINI_MODEL='gemini-3.1-flash-lite'; rea-video decompose … --vlm --lang en`
 
 ## 3. 复刻（需要时）
 
